@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smart Balance - Advanced Billing</title>
+    
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1a73e8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/1055/1055644.png">
+
+    <style>
+        :root { --primary: #1a73e8; --success: #34a853; --danger: #ea4335; --warning: #fbbc04; --dark: #202124; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* App Header/Tabs */
+        .tab-container { display: flex; background: #fff; border-bottom: 1px solid #ddd; position: sticky; top: 0; z-index: 200; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .tab-btn { flex: 1; padding: 16px; border: none; background: none; cursor: pointer; font-weight: bold; color: #555; transition: 0.3s; font-size: 14px; }
+        .tab-btn.active { color: var(--primary); border-bottom: 3px solid var(--primary); background: #f8faff; }
+        
+        /* Layout Content */
+        .content { flex: 1; overflow-y: auto; padding: 15px; padding-bottom: 300px; -webkit-overflow-scrolling: touch; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* Cards & Tables */
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 15px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; background: white; }
+        th, td { padding: 12px 8px; border-bottom: 1px solid #eee; text-align: center; font-size: 11px; }
+        th { background: #f8f9fa; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+        .total-row { background: var(--dark); color: white; font-weight: bold; }
+        .grouped-wt { font-family: 'Courier New', Courier, monospace; color: var(--danger); font-weight: bold; font-size: 10px; }
+
+        /* Floating Entry Footer */
+        .entry-footer { position: fixed; bottom: 0; left: 0; right: 0; background: white; border-top: 3px solid var(--primary); padding: 15px; box-shadow: 0 -4px 15px rgba(0,0,0,0.1); z-index: 100; border-radius: 20px 20px 0 0; }
+        .form-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
+        .form-group { display: flex; flex-direction: column; flex: 1; min-width: 80px; }
+        .form-group label { font-size: 9px; font-weight: bold; color: #777; margin-bottom: 4px; }
+        input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; outline: none; transition: 0.2s; }
+        input:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(26,115,232,0.1); }
+        
+        /* Weight Inputs */
+        .weight-scroll { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid #eee; margin-top: 5px; }
+        .box-inp { min-width: 65px; width: 65px; text-align: center; background: #f9f9f9; border: 1px dashed #bbb; }
+        .weight-error { border: 2px solid var(--danger) !important; background: #fff0f0; }
+        #limitWarning { color: var(--danger); font-size: 11px; font-weight: bold; display: none; margin-bottom: 8px; text-align: center; }
+
+        /* Buttons */
+        .btn { padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-add { background: var(--success); color: white; }
+        .btn-save { background: var(--primary); color: white; width: 100%; padding: 15px; font-size: 16px; margin-top: 10px; box-shadow: 0 4px 6px rgba(26,115,232,0.2); }
+        .btn-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+        .btn-edit { background: var(--warning); color: #000; }
+        .btn-del { background: var(--danger); color: white; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 300; backdrop-filter: blur(4px); }
+        .modal-content { background: white; width: 92%; max-height: 80vh; margin: 20px auto; padding: 20px; border-radius: 15px; overflow-y: auto; }
+
+        @media print { .no-print { display: none !important; } .modal { position: relative; background: white; } .modal-content { width: 100%; border: none; box-shadow: none; } }
+    </style>
+</head>
+<body onload="initApp()">
+
+    <div class="tab-container no-print">
+        <button class="tab-btn active" id="billing-btn" onclick="switchTab('billing')">NEW BILLING</button>
+        <button class="tab-btn" id="history-btn" onclick="switchTab('history')">HISTORY (DB)</button>
+    </div>
+
+    <div id="billing" class="tab-content active">
+        <div class="content">
+            <div class="card">
+                <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 15px; gap: 10px;">
+                    <input type="text" id="partyName" placeholder="Party Name" style="flex:1; font-weight: bold; border: 1px solid var(--primary);">
+                    <h3 id="curBillNo" style="margin:0; color:var(--primary); white-space: nowrap; font-size: 14px;">#---</h3>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr><th>Lot</th><th>Qty</th><th>Grouped Weights</th><th>Total Wt</th><th>Rate</th><th>Amt</th><th>Action</th></tr>
+                        </thead>
+                        <tbody id="activeBody"></tbody>
+                        <tfoot><tr class="total-row"><td colspan="5" style="text-align:right">Bill Total:</td><td id="activeGrandTotal">0.00</td><td></td></tr></tfoot>
+                    </table>
+                </div>
+            </div>
+            <button class="btn btn-save" onclick="completeBill()">FINALIZE & SAVE BILL</button>
+        </div>
+
+        <div class="entry-footer no-print">
+            <div id="limitWarning">🚨 Error: Box weight cannot exceed 15kg!</div>
+            <div class="form-row">
+                <div class="form-group"><label>LOT NAME</label><input type="text" id="m_name" placeholder="Item"></div>
+                <div class="form-group"><label>RATE</label><input type="number" id="m_rate" placeholder="0.00"></div>
+                <div class="form-group"><label>QTY (BOXES)</label><input type="number" id="m_boxes" oninput="initWeights()" placeholder="Qty"></div>
+                <div class="form-group"><label>REST WT</label><input type="number" id="m_rest_wt" value="15" oninput="validateAll()"></div>
+            </div>
+            <div class="weight-scroll" id="weightContainer"></div>
+            <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 5px;">
+                <span id="previewText" style="font-weight:bold; color:var(--primary); font-size:16px;">Total: 0.00 kg</span>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn" style="background:#eee; color:#333;" onclick="clearEntryForm()">Clear</button>
+                    <button class="btn btn-add" id="addLotBtn" onclick="saveLot()">+ ADD LOT</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Tab and Modals remain similar but with updated styling -->
+    <div id="history" class="tab-content">
+        <div class="content">
+            <input type="text" id="searchInput" oninput="renderHistory()" placeholder="🔍 Search Party or Bill No..." style="width:100%; padding:12px; margin-bottom:15px; border-radius:10px; border:1px solid #ddd; box-sizing: border-box;">
+            <div id="billHistoryContainer"></div>
+        </div>
+    </div>
+
+    <div id="historyModal" class="modal">
+        <div class="modal-content" id="printableArea">
+            <h2 id="histBillNo" style="text-align: center; color: var(--primary); margin-top:0;"></h2>
+            <div style="display:flex; justify-content: space-between; margin-bottom:10px;">
+                <strong>Party: <span id="histParty"></span></strong>
+                <span id="histDate" style="color:#666; font-size:12px;"></span>
+            </div>
+            <div style="overflow-x:auto">
+                <table>
+                    <thead><tr><th>Lot</th><th>Qty</th><th>Weights Details</th><th>Total Wt</th><th>Rate</th><th>Amt</th></tr></thead>
+                    <tbody id="histDetailsBody"></tbody>
+                </table>
+            </div>
+            <h3 style="text-align: right; border-top: 2px solid #333; padding-top: 10px; margin-top: 15px;">Net Amount: ₹<span id="histGrandTotal">0.00</span></h3>
+            <div style="text-align: right; margin-top: 20px;" class="no-print">
+                <button class="btn btn-add" onclick="window.print()">Print</button>
+                <button class="btn" style="background:#777; color:white;" onclick="document.getElementById('historyModal').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ... (Paste all your JavaScript logic here from the original code) ...
+        // [Existing Logic remains exactly same as your provided script]
+        
+        let activeLots = [], billHistory = [], editingIdx = null;
+
+        function initApp() {
+            activeLots = JSON.parse(localStorage.getItem('sm_active') || '[]');
+            billHistory = JSON.parse(localStorage.getItem('sm_history') || '[]');
+            renderActiveTable(); renderHistory(); updateBillNo();
+            
+            // PWA Service Worker Registration
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('sw.js').then(() => console.log("App Ready Offline"));
+            }
+        }
+        
+        // Include your existing functions: updateBillNo, switchTab, initWeights, 
+        // addWeightInput, validateAll, getGroupedWeights, saveLot, clearEntryForm, 
+        // renderActiveTable, editActive, deleteActive, completeBill, renderHistory, 
+        // viewDetails, editSaved, deleteSaved... (copy-paste your JS from above)
+    </script>
+</body>
+</html>
